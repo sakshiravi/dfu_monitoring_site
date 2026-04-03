@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DFU Health - Unified Dashboard</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        :root { --sidebar-width: 260px; --primary-blue: #0d6efd; --dark-navy: #1e293b; --bg-soft: #f8f9fc; }
+        body { background-color: var(--bg-soft); font-family: 'Inter', sans-serif; overflow-x: hidden; }
+        
+        /* Sidebar */
+        .sidebar { width: var(--sidebar-width); height: 100vh; position: fixed; background: var(--dark-navy); color: white; transition: 0.3s; z-index: 1000; }
+        .main-content { margin-left: var(--sidebar-width); padding: 40px; min-height: 100vh; }
+        .nav-link { color: #94a3b8; margin: 8px 20px; border-radius: 12px; padding: 12px; cursor: pointer; transition: 0.3s; display: flex; align-items: center; }
+        .nav-link:hover, .nav-link.active { background: var(--primary-blue); color: white; }
+        
+        /* Components */
+        .glass-card { border: none; border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); background: white; }
+        .sensor-val { font-size: 1.8rem; font-weight: 800; }
+        .chart-box { height: 180px; position: relative; }
+        .avatar-sq { width: 45px; height: 45px; border-radius: 12px; background: #e2e8f0; display: flex; align-items: center; justify-content: center; font-weight: bold; color: var(--primary-blue); }
+        
+        /* Profile Styling */
+        .profile-banner { background: linear-gradient(135deg, #0d6efd 0%, #002d72 100%); height: 120px; border-radius: 20px; margin-bottom: -60px; }
+        .profile-pic { width: 110px; height: 110px; border-radius: 25px; border: 4px solid white; box-shadow: 0 10px 20px rgba(0,0,0,0.1); }
+
+        .pulse-live { width: 10px; height: 10px; background: #10b981; border-radius: 50%; display: inline-block; margin-right: 8px; animation: blink 1.5s infinite; }
+        @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.3; } 100% { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div class="sidebar d-flex flex-column shadow">
+        <div class="p-4 text-center mb-4">
+            <h4 class="fw-bold text-white mb-0"><i class="bi bi-shield-plus text-primary me-2"></i>SoleGuard</h4>
+        </div>
+        <nav class="nav flex-column" id="main-nav">
+            </nav>
+        <div class="mt-auto p-4">
+            <a class="nav-link text-danger-emphasis m-0 p-2" onclick="location.href='index.html'"><i class="bi bi-box-arrow-left me-2"></i>Logout</a>
+        </div>
+    </div>
+
+    <div class="main-content">
+        
+        <header class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2 class="fw-bold text-dark mb-0" id="header-title">Loading Dashboard...</h2>
+                <p class="text-muted small" id="header-subtitle">Syncing with medical sensors</p>
+            </div>
+            <div class="d-flex align-items-center bg-white p-2 px-3 rounded-pill shadow-sm border">
+                <span class="pulse-live"></span>
+                <small class="fw-bold text-secondary">LIVE SERVER</small>
+            </div>
+        </header>
+
+        <div id="view-doctor-dash" class="d-none">
+            <div class="card glass-card p-4">
+                <h5 class="fw-bold mb-4">Assigned Patients Tracking</h5>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Patient Name</th>
+                                <th>Live Pressure</th>
+                                <th>Temp</th>
+                                <th>Condition</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="patient-list-body">
+                            <tr class="table-primary border-primary">
+                                <td>
+                                    <div class="d-flex align-items-center">
+                                        <div class="avatar-sq me-3">RK</div>
+                                        <div><strong>Ramchandar Kumar</strong><br><small class="text-muted">Type 2 Diabetes</small></div>
+                                    </div>
+                                </td>
+                                <td id="doc-p" class="fw-bold text-primary">--</td>
+                                <td id="doc-t">--</td>
+                                <td><span id="doc-status" class="badge bg-success">Stable</span></td>
+                                <td>
+                                    <div class="input-group input-group-sm">
+                                        <input type="text" id="alert-input" class="form-control" placeholder="Instruction...">
+                                        <button class="btn btn-primary" onclick="sendAlert()">Send</button>
+                                    </div>
+                                </td>
+                            </tr>
+                            <tr><td><div class="d-flex align-items-center"><div class="avatar-sq me-3">RJ</div><div><strong>Rahul J</strong><br><small class="text-muted">Neuropathy</small></div></div></td><td>45 kg/cm²</td><td>36.2°C</td><td><span class="badge bg-success">Stable</span></td><td><button class="btn btn-outline-secondary btn-sm w-100">Contact</button></td></tr>
+                            <tr class="table-danger"><td><div class="d-flex align-items-center"><div class="avatar-sq me-3 text-danger">PR</div><div><strong>Priya Raman</strong><br><small class="text-muted">Chronic Ulcer</small></div></div></td><td>105 kg/cm²</td><td>39.4°C</td><td><span class="badge bg-danger">Critical</span></td><td><button class="btn btn-danger btn-sm w-100">URGENT</button></td></tr>
+                            <tr><td><div class="d-flex align-items-center"><div class="avatar-sq me-3">VK</div><div><strong>Vikram Rao</strong><br><small class="text-muted">Post-Op</small></div></div></td><td>58 kg/cm²</td><td>37.1°C</td><td><span class="badge bg-success">Stable</span></td><td><button class="btn btn-outline-secondary btn-sm w-100">Contact</button></td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-patient-dash" class="d-none">
+            <div class="row g-4 mb-4 text-center">
+                <div class="col-md-4"><div class="card glass-card p-3 border-start border-danger border-5"><small class="text-muted fw-bold">PRESSURE</small><div class="sensor-val text-danger" id="p-val">0</div></div></div>
+                <div class="col-md-4"><div class="card glass-card p-3 border-start border-warning border-5"><small class="text-muted fw-bold">TEMP</small><div class="sensor-val text-warning" id="t-val">0</div></div></div>
+                <div class="col-md-4"><div class="card glass-card p-3 border-start border-info border-5"><small class="text-muted fw-bold">MOISTURE</small><div class="sensor-val text-info" id="m-val">0</div></div></div>
+            </div>
+            <div class="row g-4">
+                <div class="col-md-4"><div class="card glass-card p-3"><h6>Pressure Stream</h6><div class="chart-box"><canvas id="chartP"></canvas></div></div></div>
+                <div class="col-md-4"><div class="card glass-card p-3"><h6>Temp Stream</h6><div class="chart-box"><canvas id="chartT"></canvas></div></div></div>
+                <div class="col-md-4"><div class="card glass-card p-3"><h6>Moisture Stream</h6><div class="chart-box"><canvas id="chartM"></canvas></div></div></div>
+            </div>
+            <div class="row g-4 mt-2">
+                <div class="col-md-8">
+                    <div class="card glass-card p-4 bg-dark text-white">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-camera me-2"></i>AI Foot Scan Assessment</h6>
+                        <div class="d-flex gap-2">
+                            <input type="file" id="footImage" class="form-control bg-light">
+                            <button onclick="runPrediction()" class="btn btn-primary px-4">Analyze</button>
+                        </div>
+                        <div id="ai-res" class="mt-3 p-3 rounded d-none fw-bold text-center"></div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card glass-card p-4">
+                        <h6 class="fw-bold mb-2">Doctor's Instruction</h6>
+                        <div id="inst-box" class="p-3 bg-warning-subtle text-warning-emphasis rounded small fw-bold">Waiting for data...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="view-profile" class="d-none">
+            <div class="profile-banner"></div>
+            <div class="row px-3">
+                <div class="col-md-4">
+                    <div class="card glass-card p-4 text-center">
+                        <img src="https://ui-avatars.com/api/?background=0d6efd&color=fff&name=User" id="prof-img" class="profile-pic mx-auto mb-3">
+                        <h4 class="fw-bold mb-1" id="prof-name">Ramchandar Kumar</h4>
+                        <p class="text-muted mb-3" id="prof-id">ID: #DFU-9923</p>
+                        <hr>
+                        <div class="text-start small">
+                            <p class="mb-1"><i class="bi bi-geo-alt me-2"></i> Bangalore, India</p>
+                            <p class="mb-0"><i class="bi bi-envelope me-2"></i> contact@dfucare.com</p>
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-8">
+                    <div class="card glass-card p-4">
+                        <h5 class="fw-bold mb-4">Account Information</h5>
+                        <div class="row g-4" id="prof-details">
+                            </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const socket = io();
+        const role = localStorage.getItem('userRole') || 'patient';
+        const userName = localStorage.getItem('userName') || 'Ramchandar Kumar';
+
+        // 1. Navigation Logic
+        function initApp() {
+            const nav = document.getElementById('main-nav');
+            const hTitle = document.getElementById('header-title');
+            
+            if(role === 'doctor') {
+                nav.innerHTML = `
+                    <a class="nav-link active" id="n-dash" onclick="switchView('doctor-dash')"><i class="bi bi-people me-3"></i>Patient List</a>
+                    <a class="nav-link" id="n-prof" onclick="switchView('profile')"><i class="bi bi-person-badge me-3"></i>My Profile</a>
+                `;
+                hTitle.innerText = "Doctor Dashboard";
+                switchView('doctor-dash');
+            } else {
+                nav.innerHTML = `
+                    <a class="nav-link active" id="n-dash" onclick="switchView('patient-dash')"><i class="bi bi-activity me-3"></i>My Monitoring</a>
+                    <a class="nav-link" id="n-prof" onclick="switchView('profile')"><i class="bi bi-person-bounding-box me-3"></i>My Profile</a>
+                `;
+                hTitle.innerText = "Welcome, " + userName;
+                switchView('patient-dash');
+            }
+        }
+
+        function switchView(viewId) {
+            // Hide all
+            ['view-doctor-dash', 'view-patient-dash', 'view-profile'].forEach(id => document.getElementById(id).classList.add('d-none'));
+            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+            
+            // Show target
+            document.getElementById('view-' + viewId).classList.remove('d-none');
+            if(viewId.includes('dash')) document.getElementById('n-dash').classList.add('active');
+            else {
+                document.getElementById('n-prof').classList.add('active');
+                renderProfile();
+            }
+        }
+
+        function renderProfile() {
+            const details = document.getElementById('prof-details');
+            document.getElementById('prof-name').innerText = userName;
+            if(role === 'doctor') {
+                document.getElementById('prof-id').innerText = "Senior Podiatrist";
+                details.innerHTML = `
+                    <div class="col-6"><label class="text-muted small">Specialization</label><p class="fw-bold">Diabetic Orthopedics</p></div>
+                    <div class="col-6"><label class="text-muted small">Experience</label><p class="fw-bold">10+ Years</p></div>
+                    <div class="col-12"><label class="text-muted small">Hospital Affiliation</label><p class="fw-bold">St. John's Medical Center</p></div>
+                `;
+            } else {
+                document.getElementById('prof-id').innerText = "Patient ID: #P-8821";
+                details.innerHTML = `
+                    <div class="col-6"><label class="text-muted small">Age</label><p class="fw-bold">51</p></div>
+                    <div class="col-6"><label class="text-muted small">Blood Type</label><p class="fw-bold">B+</p></div>
+                    <div class="col-12"><label class="text-muted small">Primary Diagnosis</label><p class="fw-bold text-danger">Diabetic Neuropathy</p></div>
+                `;
+            }
+        }
+
+        // 2. Chart Logic
+        const createC = (id, col) => new Chart(document.getElementById(id), {
+            type: 'line',
+            data: { labels: [], datasets: [{ data: [], borderColor: col, fill: true, backgroundColor: col + '11', tension: 0.4 }] },
+            options: { plugins: { legend: { display: false } }, scales: { x: { display: false }, y: { beginAtZero: true } }, maintainAspectRatio: false }
+        });
+
+        const cP = createC('chartP', '#dc3545');
+        const cT = createC('chartT', '#ffc107');
+        const cM = createC('chartM', '#0dcaf0');
+
+        socket.on('update_dashboard', (data) => {
+            if(role === 'patient') {
+                document.getElementById('p-val').innerText = data.pressure;
+                document.getElementById('t-val').innerText = data.temp;
+                document.getElementById('m-val').innerText = data.moisture;
+                [cP, cT, cM].forEach((c, i) => {
+                    const val = [data.pressure, data.temp, data.moisture][i];
+                    c.data.labels.push("");
+                    c.data.datasets[0].data.push(val);
+                    if(c.data.labels.length > 15) { c.data.labels.shift(); c.data.datasets[0].data.shift(); }
+                    c.update('none');
+                });
+            } else {
+                document.getElementById('doc-p').innerText = data.pressure + " kg/cm²";
+                document.getElementById('doc-t').innerText = data.temp + " °C";
+                const badge = document.getElementById('doc-status');
+                if(data.pressure > 85) { badge.className = "badge bg-danger"; badge.innerText = "CRITICAL"; }
+                else { badge.className = "badge bg-success"; badge.innerText = "STABLE"; }
+            }
+        });
+
+        // 3. AI & Messaging
+        async function runPrediction() {
+            const res = document.getElementById('ai-res');
+            res.className = "mt-3 p-3 rounded d-block alert-secondary";
+            res.innerText = "Analyzing Foot Image...";
+            const formData = new FormData();
+            formData.append('image', document.getElementById('footImage').files[0]);
+            const resp = await fetch('http://localhost:5000/predict', { method: 'POST', body: formData });
+            const d = await resp.json();
+            res.innerText = "RESULT: " + d.result.toUpperCase();
+            res.className = "mt-3 p-3 rounded d-block text-white " + (d.result === 'normal_foot' ? 'bg-success' : 'bg-danger');
+        }
+
+        function sendAlert() {
+            const m = document.getElementById('alert-input').value;
+            socket.emit('doctor_msg', m);
+            alert("Sent to Ramchandar Kumar!");
+            document.getElementById('alert-input').value = "";
+        }
+
+        socket.on('patient_alert', (msg) => {
+            if(role === 'patient') document.getElementById('inst-box').innerText = msg;
+        });
+
+        initApp();
+    </script>
+</body>
+</html>
